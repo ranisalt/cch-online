@@ -29,6 +29,9 @@ button:disabled { cursor:default }
 .plain { background:none; border:none; gap:8px; padding:6px }
 .plain b { border:2px solid; border-radius:50%; width:22px; height:22px; line-height:18px }
 .plain:hover { color:var(--purple) }
+.party-link { display:block; text-align:center; font-weight:700; text-decoration:none; padding:13px; border:2px solid; border-radius:12px }
+.party-link:hover { background:var(--yellow) }
+.lobby .tabs { width:min(100%,390px) }
 #entry,fieldset,article,aside,dialog[open] { display:flex; flex-direction:column; gap:22px }
 .tabs { padding:4px; background:#eeeaf6; border-radius:13px }
 .tabs button { background:none; flex:1; padding:13px 0; border:2px solid transparent; font-size:15px; color:#635c73 }
@@ -39,26 +42,32 @@ fieldset { border:0; padding:0; margin:0; gap:10px; min-width:0 }
 legend { padding:0; margin-bottom:10px }
 .mode { border:2px solid #d7d4dd; gap:12px; border-radius:12px; padding:15px 12px; cursor:pointer }
 .mode:has(:checked) { background:#f0ebff; border-color:var(--purple) }
-input[type=radio] { accent-color:var(--purple); width:20px; height:20px; margin:0; flex:none }
+input[type=radio],input[type=checkbox] { accent-color:var(--purple); width:20px; height:20px; margin:0; flex:none }
 small { display:block; font-size:14px; font-weight:400; letter-spacing:-.02em; margin-top:4px; color:#585460 }
 .primary { background:var(--purple); color:white; border:2px solid var(--ink); box-shadow:3px 4px var(--ink); padding:15px 21px; font-size:18px }
 .primary span { margin-left:6px; font-size:22px }
 .primary:enabled:hover,.hand button:enabled:hover,.entries button:enabled:hover,.code:hover { transform:translateY(-3px) }
 .primary:disabled { opacity:.45 }
-:is(.play, .result) .primary {
+.play .primary, .round-actions {
   position:fixed;
   inset-inline:0;
   margin-inline:auto;
   width:min(88%, 360px);
   bottom:calc(20px + env(safe-area-inset-bottom, 0px));
   z-index:1;
+}
+.round-actions { display:flex; gap:16px }
+.round-actions:has([data-action="finish"]) { width:min(92%, 480px) }
+.round-actions button { flex:1; padding-inline:10px }
+.round-actions [data-action="finish"] { flex:.8; color:#992338; border-color:var(--ink) }
+.play .primary, .round-actions button {
   border-radius:999px;
   box-shadow:0 5px var(--ink), 0 12px 30px #19171c55;
   outline:4px solid #fffefa;
 }
 body:has(:is(.play, .result) .primary) { padding-bottom:calc(100px + env(safe-area-inset-bottom, 0px)) }
 :is(.play, .result) .primary:disabled { opacity:1; background:#786e90 }
-:is(.play, .result) .primary:focus-visible { outline-color:var(--yellow) }
+.play .primary:focus-visible, .round-actions button:focus-visible { outline-color:var(--yellow) }
 #status:not(:empty) { padding:12px; text-align:center; font-weight:bold; background:var(--yellow); position:sticky; top:0; z-index:2 }
 dialog { width:min(480px,90%); color:inherit; line-height:1.5; gap:14px }
 dialog form { position:absolute; top:10px; right:15px; font-size:26px }
@@ -66,6 +75,7 @@ dialog::backdrop { background:#19171c99 }
 h2 { font-size:clamp(32px,4vw,48px); overflow-wrap:anywhere }
 .room { grid-template-columns:265px 1fr; gap:32px; align-items:start }
 aside.panel { padding:22px; gap:12px }
+aside [aria-pressed=true] { background:var(--yellow) }
 .person { border-top:1px solid #ddd; padding-top:12px; overflow-wrap:anywhere }
 .person b { background:#ece6ff; border-radius:8px; padding:6px 10px }
 .lobby { text-align:center; padding:55px 24px; align-items:center }
@@ -147,4 +157,45 @@ main:has(.finale) { align-items:start; padding:22px 0 48px; min-width:0; grid-te
   h1 { font-size:10.8vw }
   .brand { font-size:25px }
   .online { font-size:12px }
+}
+
+/* A TV mostra uma página por vez, sem depender de rolagem. */
+body.party { height:100vh; height:100dvh; min-height:0; overflow:hidden; padding:3vh 3vw }
+.party header,.party [hidden] { display:none }
+.party footer { width:100%; padding:1vh 0 0; font-size:1.6vmin; flex-direction:row }
+.party #app { position:relative; display:block; width:100%; min-height:0; margin:0; padding:0; overflow:hidden }
+.party #app > :is(.room,.finale) { position:absolute; top:50%; left:50%; width:97%; max-width:none; margin:0; transform:translate(-50%,-50%) }
+.party .room { grid-template-columns:25% minmax(0,1fr); gap:2vw; align-items:center; font-size:2.7vmin }
+.party .room aside { order:0; gap:1vh; padding:2vmin }
+.party .person { padding-top:.65vh; font-size:.87em }
+.party .person b { padding:.3em .6em }
+.party .room small { margin-top:.2em; font-size:.76em }
+.party article { padding:3vmin; gap:2vmin }
+.party h2 { font-size:5.4vmin }
+.party .code { background:var(--yellow); border-radius:14px; font-size:10vmin; padding:2vmin }
+.party #qr { width:36vmin }
+.party .play { text-align:center }
+.party .play .black { padding:5vmin; font-size:6vmin }
+.party .entries { gap:1.8vmin; grid-template-columns:repeat(auto-fit,minmax(30%,1fr)) }
+.party .entries .black { min-height:0; font-size:2.8vmin; padding:2vmin }
+.party .black small:empty { display:none }
+.party .verdict { padding:1.5vmin }
+.party .verdict h2 { margin:.5vh 0 }
+.party .verdict + .entries .winner:not(:has(~ .winner)):first-child { grid-column:auto }
+.party .page-count { align-self:center; font-weight:bold; background:var(--ink); color:white; padding:.3em .85em; border-radius:2em; font-size:2vmin }
+.party .finish-bar { font-size:2.4vmin }
+.party .finish-bar strong { font-size:inherit }
+.party .celebration { padding:3vh 0 0; grid-template-columns:1.3fr 1fr; gap:4vw; font-size:2.6vmin }
+.party .celebration h1 { font-size:9vmin }
+.party .celebration svg { width:30vmin }
+.party .scoreboard { width:100%; padding:2.6vmin }
+.party .rank { padding:1vh 1vw }
+.party .recap { margin:2vh 0 0 }
+.party .round { margin:0 }
+.party .byline,.party .round h3 { font-size:2.5vmin }
+@media(orientation:portrait) {
+  .party .room,.party .celebration { grid-template-columns:100% }
+  .party .room aside { order:2; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .party aside > :not(.person) { grid-column:1/-1 }
+  .party .entries { grid-template-columns:100% }
 }

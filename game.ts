@@ -15,7 +15,7 @@ type PublishedRound = {
   }[]
 }
 export type Mode = "vote" | "judge"
-export type Action = { type: string; cards?: string[]; choice?: number }
+export type Action = { type: string; cards?: string[]; choice?: number; mode?: Mode; unlimited?: boolean }
 
 export class Player {
   readonly token = crypto.randomUUID()
@@ -26,7 +26,7 @@ export class Player {
   points = 0
   online = true
 
-  constructor(readonly name: string) {}
+  constructor(readonly name: string, readonly bot = false) {}
 }
 
 function shuffle<T>(items: T[]) {
@@ -52,23 +52,34 @@ export class Room {
   private standings: { name: string; points: number }[] = []
   private prompts: Prompt[] = []
   private deck: Card[] = []
+  private favorHost = false
 
-  constructor(readonly code: string, readonly mode: Mode) {}
+  readonly party: boolean
 
-  join(name: string) {
+  constructor(readonly code: string, public mode?: Mode, public unlimited = false, private readonly dev = false) {
+    this.party = !mode
+  }
+
+  join(name: string, bot = false) {
     if (this.phase !== "lobby") throw Error("A partida já começou.")
     if (this.players.length >= 12) throw Error("A sala está cheia.")
     if (!name || name.length > 20) throw Error("Use um apelido de até 20 caracteres.")
     if (this.players.some(p => p.name.toLowerCase() === name.toLowerCase()))
       throw Error("Esse apelido já está em uso.")
-    const player = new Player(name)
+    const player = new Player(name, bot)
     this.players.push(player)
     return player
   }
 
   leave(player: Player) {
     this.players = this.players.filter(p => p !== player)
-    if (this.phase === "lobby" || this.phase === "end") return
+    if (this.players[0]?.bot) {
+      const next = this.players.findIndex(p => !p.bot)
+      if (next < 0) this.players = []
+      else this.players.unshift(...this.players.splice(next, 1))
+    }
+    if (!this.players.length) this.favorHost = false
+    if (this.phase === "lobby" || (this.phase === "end" && this.players.length)) return
     if (this.players.length < 3) {
       this.reset()
     } else if (this.phase !== "result") {
@@ -121,14 +132,52 @@ export class Room {
         p.hand.push(this.deck.pop()!)
       }
     }
+    for (const p of this.players) {
+      if (!p.bot || p === this.judge) continue
+      const cards = shuffle([...p.hand]).slice(0, count(p.prompt!)).map(c => c.id)
+      this.act(p, { type: "play", cards })
+    }
+  }
+
+  private finish() {
+    this.phase = "end"
+    this.standings = this.players.map(p => ({ name: p.name, points: p.points }))
+      .sort((a, b) => b.points - a.points)
   }
 
   act(p: Player, action: Action) {
     const { type, cards, choice } = action
     if (!this.players.includes(p)) throw Error("Você saiu da sala.")
+    if (this.dev && p === this.players[0]) {
+      if (type === "addBot" && this.phase === "lobby") {
+        const names = shuffle(["Bia", "Zeca", "Léo", "Nina", "Duda", "Rafa", "Lia", "Juca", "Malu", "Nico", "Beto", "Gabi"])
+        const name = names.find(n => !this.players.some(p => p.name.toLowerCase() === n.toLowerCase()))
+        if (!name) throw Error("A sala está cheia.")
+        this.join(name, true)
+        return
+      }
+      if (type === "favorHost") {
+        this.favorHost = !this.favorHost
+        return
+      }
+    }
+    if (type === "limit" && this.phase === "lobby" && p === this.players[0] && typeof action.unlimited === "boolean") {
+      this.unlimited = action.unlimited
+      return
+    }
+    if (type === "finish" && this.unlimited && this.phase === "result" && p === this.players[0]) {
+      this.finish()
+      return
+    }
+    if (type === "mode" && this.party && this.phase === "lobby" && p === this.players[0] &&
+        (action.mode === "vote" || action.mode === "judge")) {
+      this.mode = action.mode
+      return
+    }
     if (type === "start" || type === "next" || type === "restart") {
       const expected = { start: "lobby", next: "result", restart: "end" }[type]
       if (this.phase !== expected || p !== this.players[0]) throw Error("Aguarde quem criou a sala.")
+      if (!this.mode) throw Error("Escolha o modo de jogo antes de começar.")
       if (type === "restart") this.reset()
       if (this.players.length < 3 || this.players.some(p => !p.online)) {
         if (type === "restart") return
@@ -157,6 +206,12 @@ export class Room {
           })),
         })
         this.phase = "vote"
+        for (const bot of this.players) {
+          if (!bot.bot || (this.judge && bot !== this.judge)) continue
+          const options = this.entries.filter(entry => entry !== bot)
+          const target = this.favorHost ? this.players[0] : options[Math.floor(Math.random() * options.length)]
+          this.act(bot, { type: "vote", choice: this.entries.indexOf(target) })
+        }
       }
       return
     }
@@ -173,36 +228,37 @@ export class Room {
           entry.winner = entry.votes === high
         })
         for (const winner of this.winners) winner.points++
-        this.phase = this.winners.some(w => w.points >= 5) ? "end" : "result"
-        if (this.phase === "end") {
-          this.standings = this.players.map(p => ({ name: p.name, points: p.points }))
-            .sort((a, b) => b.points - a.points)
-        }
+        if (!this.unlimited && this.winners.some(w => w.points >= 5)) this.finish()
+        else this.phase = "result"
       }
       return
     }
     throw Error("Essa ação não está disponível agora.")
   }
 
-  view(me: Player) {
+  view(me?: Player) {
     const reveal = this.phase === "result" || this.phase === "end"
     return {
-      code: this.code, mode: this.mode, phase: this.phase, round: this.round,
+      code: this.code, mode: this.mode, unlimited: this.unlimited, phase: this.phase, round: this.round,
       history: this.phase === "end" ? this.history : undefined,
       standings: this.phase === "end" ? this.standings : undefined,
-      name: me.name, host: me === this.players[0], judge: this.judge?.name,
+      party: this.party, name: me?.name, host: !!me && me === this.players[0], judge: this.judge?.name,
+      dev: this.dev && me && me === this.players[0] ? { favorHost: this.favorHost } : undefined,
       players: this.players.map(p => ({
-        name: p.name, points: p.points, online: p.online,
+        name: p.name, points: p.points, online: p.online, bot: p.bot || undefined,
         ready: this.phase === "play" ? !!p.answer.length : this.phase === "vote" && p.vote !== undefined,
       })),
-      prompt: me.prompt?.text, count: me.prompt && count(me.prompt),
-      hand: this.phase === "play" && me !== this.judge ? me.hand : [],
-      played: me.answer.map(c => c.id), voted: me.vote,
+      prompt: (me ?? this.judge)?.prompt?.text,
+      ...(me && {
+        count: me.prompt && count(me.prompt),
+        hand: this.phase === "play" && me !== this.judge ? me.hand : [],
+        played: me.answer.map(c => c.id), voted: me.vote,
+      }),
       entries: this.entries.map((p, i) => ({
         prompt: p.prompt!.text, answers: p.answer.map(c => c.text), mine: p === me,
         name: reveal ? p.name : undefined,
         votes: reveal ? this.history.at(-1)!.entries[i].votes : undefined,
-        champion: this.phase === "end" && p.points >= 5,
+        champion: this.phase === "end" && this.standings.some(s => s.name === p.name && s.points === this.standings[0].points),
         winner: this.winners.includes(p),
       })),
     }

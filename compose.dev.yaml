@@ -5,4 +5,5 @@ services:
     ports:
       - "${PORT:-3000}:3000"
     environment:
+      DEV_MODE: "${DEV_MODE:-false}"
       PUBLIC_URL: "${PUBLIC_URL:-}"

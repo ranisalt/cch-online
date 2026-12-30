@@ -1,22 +1,41 @@
 import type { ServerWebSocket } from "bun"
 import { Room, type Player } from "./game"
 
-type Session = { room: Room; player: Player }
+type Session = { room: Room; player?: Player }
 type Connection = ServerWebSocket<{ session?: Session }>
 const rooms = new Map<string, Room>()
 const sockets = new Map<Player, Connection>()
+const screens = new Map<Room, Set<Connection>>()
+const tvBrowser = /(?:smart|android|google|apple|fire|webos)[ _-]?tv|hbbtv|netcast|web0s|\b(?:BRAVIA|Viera|CrKey|TV Safari)\b|\bTV;\s*(?:Linux|Tizen)|\bAndroid\b.*\bAFT[A-Z0-9]+\b/i
 
 function broadcast(room: Room) {
   for (const player of room.players) {
     sockets.get(player)?.send(JSON.stringify({ state: room.view(player) }))
   }
+  const viewers = screens.get(room)
+  if (viewers?.size) {
+    const message = JSON.stringify({ state: room.view() })
+    for (const ws of viewers) ws.send(message)
+  }
 }
 
-function remove({ room, player }: Session) {
+function remove(room: Room, player: Player) {
   sockets.delete(player)
   room.leave(player)
-  if (room.players.length) broadcast(room)
+  if (room.players.length || screens.has(room)) broadcast(room)
   else rooms.delete(room.code)
+}
+
+function detach(room: Room, ws: Connection) {
+  const viewers = screens.get(room)
+  viewers?.delete(ws)
+  if (viewers?.size) return
+  screens.delete(room)
+  if (!room.players.length) {
+    setTimeout(() => {
+      if (!room.players.length && !screens.has(room) && rooms.get(room.code) === room) rooms.delete(room.code)
+    }, 45000).unref()
+  }
 }
 
 function createCode() {
@@ -29,6 +48,7 @@ function createCode() {
 }
 
 export function serve(port: number) {
+  const dev = Bun.env.DEV_MODE === "true"
   const publicUrl = Bun.env.PUBLIC_URL?.trim() || undefined
   if (publicUrl && !["http:", "https:"].includes(new URL(publicUrl).protocol)) {
     throw Error("PUBLIC_URL precisa ser uma URL HTTP ou HTTPS.")
@@ -36,7 +56,17 @@ export function serve(port: number) {
   return Bun.serve({
     port,
     routes: {
-      "/": () => new Response(Bun.file(import.meta.dir + "/index.html")),
+      "/": req => {
+        const url = new URL(req.url)
+        if (!url.searchParams.has("home") && tvBrowser.test(req.headers.get("user-agent") ?? "")) {
+          return new Response(null, {
+            status: 302,
+            headers: { Location: "/party" + url.search, "Cache-Control": "no-store" },
+          })
+        }
+        return new Response(Bun.file(import.meta.dir + "/index.html"), { headers: { Vary: "User-Agent" } })
+      },
+      "/party": () => new Response(Bun.file(import.meta.dir + "/index.html")),
       "/app.js": () => new Response(Bun.file(import.meta.dir + "/app.js")),
       "/uqr.js": () => new Response(Bun.file(import.meta.dir + "/node_modules/uqr/dist/index.mjs"), {
         headers: { "Content-Type": "text/javascript" },
@@ -63,21 +93,35 @@ export function serve(port: number) {
           if (current) {
             if (msg.type === "leave") {
               ws.data.session = undefined
-              remove(current)
+              if (current.player) remove(current.room, current.player)
+              else detach(current.room, ws)
               ws.send(JSON.stringify({ left: true }))
               return
             }
+            if (!current.player) throw Error("A tela só pode acompanhar a partida.")
             current.room.act(current.player, msg)
             broadcast(current.room)
             return
           }
           let room: Room
-          if (msg.type === "create" && ["vote", "judge"].includes(msg.mode)) {
-            room = new Room(createCode(), msg.mode)
+          if (msg.type === "screen" && msg.code === undefined) {
+            room = new Room(createCode(), undefined, false, dev)
+            rooms.set(room.code, room)
+          } else if (msg.type === "create" && ["vote", "judge"].includes(msg.mode)) {
+            room = new Room(createCode(), msg.mode, msg.unlimited === true, dev)
           } else {
             const found = rooms.get(msg.code)
             if (!found) throw Error("Sala não encontrada. Confira o código.")
             room = found
+          }
+          if (msg.type === "screen") {
+            ws.data.session = { room }
+            const viewers = screens.get(room) ?? new Set<Connection>()
+            viewers.add(ws)
+            screens.set(room, viewers)
+            ws.send(JSON.stringify({ screen: true, code: room.code, publicUrl }))
+            ws.send(JSON.stringify({ state: room.view() }))
+            return
           }
           let player: Player
           if (msg.type === "resume") {
@@ -107,11 +151,12 @@ export function serve(port: number) {
         const session = ws.data.session
         if (!session) return
         const { player, room } = session
+        if (!player) return detach(room, ws)
         sockets.delete(player)
         player.online = false
         broadcast(room)
         setTimeout(() => {
-          if (!player.online && room.players.includes(player)) remove(session)
+          if (!player.online && room.players.includes(player)) remove(room, player)
         }, 45000).unref()
       },
     },

@@ -3,6 +3,7 @@ const status = document.querySelector("#status")
 const dialog = document.querySelector("dialog")
 document.querySelector("#rules").onclick = () => dialog.showModal()
 
+const screenMode = location.pathname === "/party"
 const invite = new URL(window.location.href).searchParams.get("sala")?.toUpperCase()
 let invitedCode = /^[A-HJ-NP-Z2-9]{5}$/.test(invite ?? "") ? invite : ""
 let socket, state, selected = [], joining = !!invitedCode
@@ -17,18 +18,31 @@ function connect() {
   socket = new WebSocket(location.origin.replace(/^http/, "ws") + "/ws")
   socket.onopen = () => {
     status.textContent = ""
+    if (screenMode) {
+      send({ type: "screen", code: state?.code ?? invite })
+      return
+    }
     const saved = JSON.parse(sessionStorage.getItem("room") || "null")
     if (saved && (!invitedCode || saved.code === invitedCode)) send({ type: "resume", ...saved })
   }
   socket.onmessage = event => {
     const data = JSON.parse(event.data)
     status.textContent = data.error || ""
-    if (data.token) {
-      sessionStorage.setItem("room", JSON.stringify({ token: data.token, code: data.code }))
+    if (screenMode && (data.expired || data.left)) {
+      clearTimeout(tvTimer)
+      state = undefined
+      if (data.left) location.replace("/?home")
+      else app.innerHTML = '<section class="panel lobby"><h2>Sala indisponível</h2><a class="party-link" href="/party">Usar como tela</a></section>'
+      return
+    }
+    if (data.token || data.screen) {
+      if (data.token) sessionStorage.setItem("room", JSON.stringify({ token: data.token, code: data.code }))
       inviteUrl = new URL(data.publicUrl || window.location.origin)
       inviteUrl.searchParams.set("sala", data.code)
       qr = undefined
-      if (invitedCode) {
+      if (data.screen) {
+        history.replaceState(null, "", "/party?sala=" + data.code)
+      } else if (invitedCode) {
         invitedCode = ""
         history.replaceState(null, "", window.location.pathname)
       }
@@ -41,8 +55,13 @@ function connect() {
     }
     if (data.state) {
       const next = data.state
-      if (state?.round !== next.round || next.played.length) selected = [...next.played]
+      if (!screenMode && (state?.round !== next.round || next.played.length)) selected = [...next.played]
       const changed = state?.phase !== next.phase || next.round !== state?.round
+      if (changed && screenMode) {
+        clearTimeout(tvTimer)
+        tvTimer = undefined
+        tvPage = 0
+      }
       state = next
       render()
       if (changed) window.scrollTo(0, 0)
@@ -95,8 +114,11 @@ function home(name = "") {
         `<fieldset><legend>Modo de jogo</legend>
           <label class="mode"><input type="radio" name="mode" value="vote" checked><span>Voto popular<small>Cada um com sua frase. Todos votam.</small></span></label>
           <label class="mode"><input type="radio" name="mode" value="judge"><span>Juiz da rodada<small>Uma frase para todos. O juiz decide.</small></span></label>
-        </fieldset>`}
+        </fieldset>
+        <label class="mode"><input type="checkbox" name="unlimited">Sem limite de pontos</label>`}
       <button class="primary">${joining ? "Entrar na sala" : "Criar sala"} <span>→</span></button>
+      ${joining ? '<button type="submit" name="screen" formnovalidate>Usar como tela</button>' :
+        '<a class="party-link" href="/party">Usar como tela</a>'}
     </form>
   </section>`
   const form = app.querySelector("form")
@@ -104,8 +126,13 @@ function home(name = "") {
   if (joining && invitedCode) form.elements.name.focus()
   form.onsubmit = event => {
     event.preventDefault()
+    if (event.submitter?.name === "screen") {
+      const code = form.elements.code
+      if (code.reportValidity()) location.assign("/party?sala=" + encodeURIComponent(code.value.trim().toUpperCase()))
+      return
+    }
     const values = Object.fromEntries(new FormData(form))
-    send({ type: joining ? "join" : "create", ...values, code: values.code?.trim().toUpperCase() })
+    send({ type: joining ? "join" : "create", ...values, unlimited: values.unlimited === "on", code: values.code?.trim().toUpperCase() })
   }
 }
 
@@ -118,19 +145,39 @@ function combination(prompt, answers) {
 
 function table() {
   const { phase, host, players, judge, name, prompt, hand, count, played, entries, voted } = state
-  const waiting = players.length < 3 || players.some(p => !p.online)
+  const missing = 3 - players.length
+  const offline = players.filter(p => !p.online)
+  const waiting = missing > 0 || offline.length > 0
+  const pending = []
+  if (!state.mode) pending.push("Escolha o modo de jogo acima.")
+  if (missing > 0) pending.push(missing === 1 ? "Falta 1 jogador." : `Faltam ${missing} jogadores.`)
+  if (offline.length) pending.push(`Aguardando reconexão de ${offline.map(p => escape(p.name)).join(", ")}.`)
   if (phase === "lobby") return `<h2>Chame a galera</h2>
     <p>Escaneie o QR Code ou use o código da sala.</p>
     <div class="invite">
       <div id="qr" role="img" aria-label="QR Code para entrar na sala ${state.code}">${qr || ""}</div>
       <div class="invite-actions">
-        <button class="code" data-action="copy">${state.code} <small>Copiar código</small></button>
-        <button data-action="share">Compartilhar link</button>
+        ${screenMode ? `<strong class="code">${state.code}</strong>` :
+          `<button class="code" data-action="copy">${state.code} <small>Copiar código</small></button>
+          <button data-action="share">Compartilhar link</button>`}
       </div>
     </div>
-    <p>De 3 a 12 pessoas · Vitória aos 5 pontos</p>
-    ${host ? `<button class="primary" data-action="start" ${waiting ? "disabled" : ""}>Começar partida →</button>` : "Aguardando o início da partida…"}`
+    <p>De 3 a 12 pessoas · ${state.unlimited ? "Sem limite de pontos" : "Vitória aos 5 pontos"}</p>
+    ${host && state.party ? `<strong>Escolha o modo de jogo</strong><div class="tabs" aria-label="Modo de jogo">
+      <button data-mode="vote" aria-pressed="${state.mode === "vote"}">Voto popular</button>
+      <button data-mode="judge" aria-pressed="${state.mode === "judge"}">Juiz da rodada</button>
+    </div>` : ""}
+    ${host ? `<label class="mode"><input type="checkbox" name="unlimited" ${state.unlimited ? "checked" : ""}>Sem limite de pontos</label>
+      <p role="status"><b>${players.length} de 12 jogadores</b>${pending.length ? `<br>${pending.join(" ")}` : " · Tudo pronto!"}</p>
+      <button class="primary" data-action="start" ${pending.length ? "disabled" : ""}>Começar partida →</button>` :
+      !players.length ? "A primeira pessoa a entrar será anfitriã." :
+      !state.mode ? `Aguardando ${escape(players[0].name)} escolher o modo no celular…` : "Aguardando o início da partida…"}`
   if (phase === "play") {
+    if (screenMode) {
+      const ready = players.filter(p => p.ready).length
+      return `${judge ? `<div class="black">${escape(prompt)}</div>` : "<h2>Complete a frase no celular</h2>"}
+        <h3>${ready} de ${players.length - (judge ? 1 : 0)} respostas enviadas</h3>`
+    }
     const answers = selected.map(id => hand.find(c => c.id === id).text)
     const question = `<div class="black">${combination(prompt, answers)}</div>`
     if (judge === name || played.length) return question + `<h3>${judge === name ? "Você é o juiz" : "Resposta enviada!"}</h3>Aguardando as outras respostas…`
@@ -142,10 +189,10 @@ function table() {
       }).join("")}</div>`
   }
   const voting = phase === "vote"
-  const canVote = voting && (!judge || judge === name) && voted === undefined
+  const canVote = !screenMode && voting && (!judge || judge === name) && voted === undefined
   const winners = entries.filter(e => e.winner)
   const won = winners.some(e => e.mine)
-  const title = voting ? canVote ? "Escolha a melhor" : judge ? "O juiz está escolhendo…" : "Voto enviado!" :
+  const title = voting ? canVote ? "Escolha a melhor" : judge ? "O juiz está escolhendo…" : screenMode ? "Vote pelo celular" : "Voto enviado!" :
     won ? "Você venceu a rodada!" : "Rodada de " + winners.map(e => escape(e.name)).join(" e ")
   const result = !voting && state.mode === "vote"
   let heading = `<h2>${title}</h2>`
@@ -165,14 +212,17 @@ function table() {
   }
   const ordered = result ? entries.toSorted((a, b) => b.votes - a.votes) : entries
   return `${heading}
-    <div class="entries">${ordered.map((e, i) => voting && e.mine ? "" : `<button class="black ${e.winner ? "winner" : ""}" data-choice="${i}" ${canVote ? "" : "disabled"}>
+    <div class="entries">${ordered.map((e, i) => voting && e.mine ? "" : `<${screenMode ? "div" : `button data-choice="${i}" ${canVote ? "" : "disabled"}`} class="black ${e.winner ? "winner" : ""}">
       ${!voting && e.winner && (result || e.mine) ? `<span class="ribbon">★ ${e.mine ? "Sua resposta" : escape(e.name)} · +1 ponto</span>` : ""}
       ${combination(e.prompt, e.answers)}
       <small>${voting ? voted === i ? "Seu voto" : canVote ? "Escolher →" : "" :
         judge ? (e.winner ? "★ " : "") + escape(e.name) :
         (e.winner ? "Resposta vencedora" : escape(e.name)) + " · " + e.votes + (e.votes === 1 ? " voto" : " votos")}</small>
-    </button>`).join("")}</div>
-    ${phase === "result" ? host ? `<button class="primary" data-action="next" ${waiting ? "disabled" : ""}>Próxima rodada →</button>` : "Aguardando a próxima rodada…" : ""}`
+    </${screenMode ? "div" : "button"}>`).join("")}</div>
+    ${phase === "result" ? host ? `<div class="round-actions">
+      ${state.unlimited ? '<button data-action="finish">Encerrar partida</button>' : ""}
+      <button class="primary" data-action="next" ${waiting ? "disabled" : ""}>Próxima rodada →</button>
+    </div>` : "Aguardando a próxima rodada…" : ""}`
 }
 
 function finale() {
@@ -184,9 +234,10 @@ function finale() {
     ...champions.filter(p => p.name !== name).map(p => escape(p.name)),
   ])
   const total = history.reduce((n, r) => n + r.entries.length, 0)
+  const leave = screenMode ? "" : '<button data-action="leave">Voltar ao início</button>'
   return `<section class="finale">
     <div class="row finish-bar"><strong>Fim de partida · ${state.code}</strong>
-      <button data-action="leave">Voltar ao início</button></div>
+      ${leave}</div>
     <div class="celebration">
       <div>
         <svg viewBox="0 0 240 150" aria-hidden="true" fill="#ffdc55" stroke="#19171c" stroke-width="5" stroke-linejoin="round">
@@ -199,7 +250,7 @@ function finale() {
         </svg>
         <h1>${names} ${champions.length > 1 ? "venceram" : "venceu"}<br><em>a partida!</em></h1>
         <p>${history.length} rodadas · ${total} frases publicadas</p>
-        <button data-action="restart" hidden>Jogar novamente ↻</button>
+        ${screenMode ? "" : '<button data-action="restart" hidden>Jogar novamente ↻</button>'}
       </div>
       <div class="panel scoreboard"><h2>Placar final</h2>
         ${standings.map(p => {
@@ -212,10 +263,10 @@ function finale() {
     </div>
     <section class="recap winners-only">
       <div class="row"><h2>Frases da partida</h2>
-        <div class="tabs">
+        ${screenMode ? "" : `<div class="tabs">
           <button data-filter="winners" aria-pressed="true">★ Vencedoras</button>
           <button data-filter="all" aria-pressed="false">Todas</button>
-        </div>
+        </div>`}
       </div>
       ${history.map(r => `<section class="round">
         <h3>Rodada ${r.round}${r.judge ? " · Juiz: " + escape(r.judge) : ""}${r.entries.some(e => e.winner) ? "" : " · Sem resultado"}</h3>
@@ -227,7 +278,7 @@ function finale() {
           </div>`).join("")}</div>
       </section>`).join("")}
     </section>
-    <button data-action="leave">Voltar ao início</button>
+    ${leave}
   </section>`
 }
 
@@ -242,30 +293,99 @@ async function showInvite(container) {
   }
 }
 
+let tvPage = 0
+let tvTimer
+
+function fitTV() {
+  const board = app.firstElementChild
+  if (!board) return
+  const scale = Math.min(1, (app.clientWidth - 18) / board.scrollWidth, (app.clientHeight - 18) / board.scrollHeight)
+  board.style.transform = `translate(-50%, -50%) scale(${scale})`
+}
+
+function paginateTV() {
+  const board = app.firstElementChild
+  board.querySelector(".page-count")?.remove()
+  const recap = board.querySelector(".recap")
+  const groups = recap ? [...recap.querySelectorAll(".round")] : [board]
+  const pages = []
+  const size = window.innerWidth >= window.innerHeight ? 6 : 3
+  for (const group of groups) {
+    const cards = [...group.querySelectorAll(".entries .black")]
+    const visible = recap?.classList.contains("winners-only") ? cards.filter(card => card.classList.contains("winner")) : cards
+    for (let i = 0; i < visible.length; i += size) {
+      pages.push({ group, cards: visible.slice(i, i + size) })
+    }
+  }
+  if (recap) pages.unshift({ group: board.querySelector(".celebration"), cards: [] })
+  if (pages.length < 2) {
+    clearTimeout(tvTimer)
+    tvTimer = undefined
+  }
+  if (!pages.length) return fitTV()
+
+  const counter = document.createElement("span")
+  counter.className = "page-count"
+  if (pages.length > 1) board.querySelector(".finish-bar, article").append(counter)
+  const cards = board.querySelectorAll(".entries .black")
+  tvPage %= pages.length
+  const page = pages[tvPage]
+  if (recap) {
+    board.querySelector(".celebration").hidden = tvPage !== 0
+    recap.hidden = tvPage === 0
+    for (const group of groups) group.hidden = page.group !== group
+  }
+  for (const card of cards) card.hidden = !page.cards.includes(card)
+  counter.textContent = `${tvPage + 1} / ${pages.length}`
+  fitTV()
+  if (pages.length > 1 && !tvTimer) {
+    tvTimer = setTimeout(() => {
+      tvTimer = undefined
+      tvPage++
+      paginateTV()
+    }, 9000)
+  }
+}
+
 function render() {
   if (state.phase === "end") {
-    if (!app.querySelector(".finale")) app.innerHTML = finale()
-    app.querySelector('[data-action="restart"]').hidden = !state.host
+    if (!app.querySelector(".finale")) {
+      app.innerHTML = finale()
+      if (screenMode) paginateTV()
+    }
+    if (!screenMode) app.querySelector('[data-action="restart"]').hidden = !state.host
     return
   }
   app.innerHTML = `<section class="room">
     <aside class="panel">
-      <div class="row"><b>Sala ${state.code}</b><button class="plain" data-action="leave">Sair</button></div>
-      <h3>${state.mode === "vote" ? "Voto popular" : "Juiz da rodada"}</h3>
-      <p>${state.round ? "Rodada " + state.round + " · 5 pontos" : state.players.length + " de 12 pessoas"}</p>
-      ${state.players.map((p, i) => `<div class="row person"><span>${escape(p.name)}${p.name === state.name ? " (você)" : ""}
+      <div class="row"><b>Sala ${state.code}</b>${screenMode ? "" : '<button class="plain" data-action="leave">Sair</button>'}</div>
+      <h3>${!state.mode ? "Modo a definir" : state.mode === "vote" ? "Voto popular" : "Juiz da rodada"}</h3>
+      <p>${state.round ? "Rodada " + state.round + (state.unlimited ? " · Sem limite" : " · 5 pontos") : state.players.length + " de 12 pessoas"}</p>
+      ${state.dev ? `<fieldset><legend>Desenvolvimento</legend>
+        ${state.phase === "lobby" ? `<button data-action="addBot" ${state.players.length >= 12 ? "disabled" : ""}>+ Adicionar bot</button>` : ""}
+        <button data-action="favorHost" aria-pressed="${state.dev.favorHost}">${state.dev.favorHost ? "✓ " : ""}Votar em mim</button>
+      </fieldset>` : ""}
+      ${state.players.map((p, i) => `<div class="row person"><span>${escape(p.name)}${p.bot ? " (bot)" : p.name === state.name ? " (você)" : ""}
         <small>${!p.online ? "Reconectando…" : p.name === state.judge ? "Juiz" : p.ready ? "✓ Pronto" : i === 0 ? "Anfitrião" : ""}</small></span><b>${p.points}</b></div>`).join("")}
     </aside>
     <article class="panel ${state.phase}">${table()}</article>
   </section>`
+  if (screenMode) paginateTV()
   if (state.phase === "lobby" && !qr) showInvite(app.querySelector("#qr"))
+}
+
+app.onchange = event => {
+  if (state?.host && event.target.name === "unlimited") {
+    send({ type: "limit", unlimited: event.target.checked })
+  }
 }
 
 app.onclick = async event => {
   const button = event.target.closest("button")
   if (!button) return
-  const { tab, action, card, choice, filter } = button.dataset
-  if (filter) {
+  const { tab, action, card, choice, filter, mode } = button.dataset
+  if (mode) send({ type: "mode", mode })
+  else if (filter) {
     app.querySelector(".recap").classList.toggle("winners-only", filter === "winners")
     for (const option of app.querySelectorAll("[data-filter]")) {
       option.setAttribute("aria-pressed", String(option === button))
@@ -307,7 +427,14 @@ app.onclick = async event => {
   } else if (action) send({ type: action, cards: selected })
 }
 
-home()
+if (screenMode) {
+  document.body.classList.add("party")
+  for (const link of document.querySelectorAll("footer a")) link.removeAttribute("href")
+  window.addEventListener("resize", () => {
+    if (state) paginateTV()
+  })
+  app.textContent = "Conectando a TV…"
+} else home()
 connect()
 setInterval(() => {
   if (socket.readyState === WebSocket.OPEN) send({ type: "ping" })
