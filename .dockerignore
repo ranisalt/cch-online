@@ -1,0 +1,10 @@
+*
+!package.json
+!bun.lock
+!server.ts
+!game.ts
+!black.json
+!white.json
+!index.html
+!app.js
+!style.css
