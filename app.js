@@ -112,7 +112,7 @@ function home(name = "") {
       <label>Seu apelido<input autocomplete="nickname" name="name" maxlength="20" required placeholder="Como vão te chamar?"></label>
       ${joining ? `<label>Código da sala<input name="code" value="${invitedCode}" maxlength="5" minlength="5" required autocapitalize="characters" placeholder="ABCDE"></label>` :
         `<fieldset><legend>Modo de jogo</legend>
-          <label class="mode"><input type="radio" name="mode" value="vote" checked><span>Voto popular<small>Cada um com sua frase. Todos votam.</small></span></label>
+          <label class="mode"><input type="radio" name="mode" value="vote" checked><span>Voto popular<small>Uma frase para todos. Todos votam.</small></span></label>
           <label class="mode"><input type="radio" name="mode" value="judge"><span>Juiz da rodada<small>Uma frase para todos. O juiz decide.</small></span></label>
         </fieldset>
         <label class="mode"><input type="checkbox" name="unlimited">Sem limite de pontos</label>`}
@@ -175,7 +175,7 @@ function table() {
   if (phase === "play") {
     if (screenMode) {
       const ready = players.filter(p => p.ready).length
-      return `${judge ? `<div class="black">${escape(prompt)}</div>` : "<h2>Complete a frase no celular</h2>"}
+      return `<div class="black">${escape(prompt)}</div>
         <h3>${ready} de ${players.length - (judge ? 1 : 0)} respostas enviadas</h3>`
     }
     const answers = selected.map(id => hand.find(c => c.id === id).text)

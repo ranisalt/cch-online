@@ -43,15 +43,15 @@ test("bots são exclusivos do anfitrião em desenvolvimento e jogam até a revan
   room.act(host, { type: "favorHost" })
   for (let i = 0; i < 5; i++) {
     room.act(host, { type: i ? "next" : "start" })
-    expect(bots.every(p => p.bot && p.answer.length === count(p.prompt!))).toBe(true)
-    room.act(host, { type: "play", cards: host.hand.slice(0, count(host.prompt!)).map(c => c.id) })
+    expect(bots.every(p => p.bot && p.answer.length === count(room.prompt!))).toBe(true)
+    room.act(host, { type: "play", cards: host.hand.slice(0, count(room.prompt!)).map(c => c.id) })
     expect(bots.every(p => p.vote === room.entries.indexOf(host))).toBe(true)
     room.act(host, { type: "vote", choice: room.entries.indexOf(bots[0]) })
   }
   expect(room.phase).toBe("end")
   room.act(host, { type: "restart" })
   room.act(host, { type: "favorHost" })
-  room.act(host, { type: "play", cards: host.hand.slice(0, count(host.prompt!)).map(c => c.id) })
+  room.act(host, { type: "play", cards: host.hand.slice(0, count(room.prompt!)).map(c => c.id) })
   for (const bot of bots) {
     expect(bot.vote).toBeDefined()
     expect(room.entries[bot.vote!]).not.toBe(bot)
@@ -70,7 +70,7 @@ test("juiz automático escolhe o anfitrião e bots não assumem a sala", () => {
   expect(room.phase).toBe("vote")
   room.act(host, { type: "vote", choice: 0 })
   room.act(host, { type: "next" })
-  room.act(host, { type: "play", cards: host.hand.slice(0, count(host.prompt!)).map(c => c.id) })
+  room.act(host, { type: "play", cards: host.hand.slice(0, count(room.prompt!)).map(c => c.id) })
   expect(host.points).toBe(1)
   room.leave(host)
   const a = room.join("A")
@@ -90,16 +90,16 @@ test("voto popular, privacidade, empate e vitória aos cinco", () => {
   expect(() => room.act(b, { type: "start" })).toThrow()
   for (let round = 1; round <= 5; round++) {
     room.act(a, { type: round === 1 ? "start" : "next" })
-    expect(new Set(room.players.map(p => p.prompt)).size).toBe(3)
+    expect(room.players.every(p => room.view(p).prompt === room.view().prompt)).toBe(true)
     expect(new Set(room.players.flatMap(p => p.hand)).size).toBe(30)
-    expect(() => room.act(a, { type: "play", cards: b.hand.slice(0, count(a.prompt!)).map(c => c.id) })).toThrow()
+    expect(() => room.act(a, { type: "play", cards: b.hand.slice(0, count(room.prompt!)).map(c => c.id) })).toThrow()
     for (const p of room.players) {
-      room.act(p, { type: "play", cards: p.hand.slice(0, count(p.prompt!)).map(c => c.id) })
+      room.act(p, { type: "play", cards: p.hand.slice(0, count(room.prompt!)).map(c => c.id) })
     }
     expect(room.view(a).entries.every(e => e.name === undefined)).toBe(true)
     expect(room.view(a).history).toBeUndefined()
     published.push(room.entries.map(p => ({
-      name: p.name, prompt: p.prompt!.text, answers: p.answer.map(card => card.text),
+      name: p.name, prompt: room.prompt!.text, answers: p.answer.map(card => card.text),
     })))
     const vote = (p: typeof a, target: typeof a) => room.act(p, { type: "vote", choice: room.entries.indexOf(target) })
     expect(() => vote(a, a)).toThrow()
@@ -142,7 +142,7 @@ test("sem limite, só o anfitrião encerra entre rodadas e a revanche mantém a 
     expect(() => room.act(a, { type: "finish" })).toThrow()
     expect(() => room.act(a, { type: "limit", unlimited: false })).toThrow()
     for (const p of room.players) {
-      room.act(p, { type: "play", cards: p.hand.slice(0, count(p.prompt!)).map(card => card.id) })
+      room.act(p, { type: "play", cards: p.hand.slice(0, count(room.prompt!)).map(card => card.id) })
     }
     for (const p of room.players) {
       const target = i === 6 ? (p === c ? a : c) : (p === a ? b : a)
@@ -165,7 +165,7 @@ test("histórico do juiz inclui apenas respostas publicadas e preserva a escolha
     room.act(a, { type: i ? "next" : "start" })
     for (const p of room.players) {
       if (p === room.judge) continue
-      room.act(p, { type: "play", cards: p.hand.slice(0, count(p.prompt!)).map(card => card.id) })
+      room.act(p, { type: "play", cards: p.hand.slice(0, count(room.prompt!)).map(card => card.id) })
     }
     const choice = room.entries.indexOf(room.judge === c ? b : c)
     room.act(room.judge!, { type: "vote", choice })
@@ -187,7 +187,7 @@ test("histórico do juiz inclui apenas respostas publicadas e preserva a escolha
   expect(() => room.act(a, { type: "restart" })).toThrow()
   c.points = 4
   for (const p of [b, c]) {
-    room.act(p, { type: "play", cards: p.hand.slice(0, count(p.prompt!)).map(card => card.id) })
+    room.act(p, { type: "play", cards: p.hand.slice(0, count(room.prompt!)).map(card => card.id) })
   }
   room.act(a, { type: "vote", choice: room.entries.indexOf(c) })
   expect(room.view(a).history).toHaveLength(1)
@@ -198,10 +198,10 @@ test("juiz alterna, só ele vota e a ordem das cartas é preservada", () => {
   const [a, b, c] = ["A", "B", "C"].map(n => room.join(n))
   room.act(a, { type: "start" })
   expect(room.judge).toBe(a)
-  expect(a.prompt).toBe(b.prompt)
+  expect(room.view(a).prompt).toBe(room.view(b).prompt)
   expect(() => room.act(a, { type: "play", cards: [a.hand[0].id] })).toThrow()
+  room.prompt = black[89]
   for (const p of [b, c]) {
-    p.prompt = black[89]
     const cards = [p.hand[3], p.hand[0], p.hand[7]]
     expect(() => room.act(p, { type: "play", cards: Array(3).fill(cards[0].id) })).toThrow()
     room.act(p, { type: "play", cards: cards.map(c => c.id) })
@@ -217,7 +217,7 @@ test("juiz alterna, só ele vota e a ordem das cartas é preservada", () => {
   expect(room.view(b).host).toBe(true)
 })
 
-test("TV não vê cartas individuais nem votos e não ocupa uma vaga", () => {
+test("TV mostra a carta comum no voto popular sem revelar mãos ou votos", () => {
   const room = new Room("TESTE")
   const [a,b,c] = ["A","B","C"].map(name => room.join(name))
   expect(room.view().mode).toBeUndefined()
@@ -225,14 +225,16 @@ test("TV não vê cartas individuais nem votos e não ocupa uma vaga", () => {
   expect(() => room.act(b, { type: "mode", mode: "judge" })).toThrow()
   room.act(a, { type: "mode", mode: "vote" })
   room.act(a, { type: "start" })
-  expect(room.view().prompt).toBeUndefined()
+  expect(room.view().prompt).toBeTruthy()
+  expect(room.view().hand).toBeUndefined()
   for (const player of [a,b,c]) {
-    expect(room.view(player).prompt).toBe(player.prompt!.text)
-    room.act(player, { type: "play", cards: player.hand.slice(0, count(player.prompt!)).map(c => c.id) })
+    expect(room.view(player).prompt).toBe(room.prompt!.text)
+    room.act(player, { type: "play", cards: player.hand.slice(0, count(room.prompt!)).map(c => c.id) })
   }
   room.act(a, { type: "vote", choice: room.entries.indexOf(b) })
   const screen = room.view()
   expect(screen.entries).toHaveLength(3)
+  expect(screen.entries.every(e => e.prompt === screen.prompt)).toBe(true)
   expect(screen.entries.every(e => !e.mine && !e.name && e.votes === undefined)).toBe(true)
   expect(screen.history).toBeUndefined()
   expect(screen.voted).toBeUndefined()

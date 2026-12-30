@@ -20,7 +20,6 @@ export type Action = { type: string; cards?: string[]; choice?: number; mode?: M
 export class Player {
   readonly token = crypto.randomUUID()
   hand: Card[] = []
-  prompt?: Prompt
   answer: Card[] = []
   vote?: number
   points = 0
@@ -45,6 +44,7 @@ export class Room {
   players: Player[] = []
   phase: "lobby" | "play" | "vote" | "result" | "end" = "lobby"
   round = 0
+  prompt?: Prompt
   judge?: Player
   entries: Player[] = []
   winners: Player[] = []
@@ -97,9 +97,9 @@ export class Room {
     this.entries = []
     this.winners = []
     this.judge = undefined
+    this.prompt = undefined
     for (const p of this.players) {
       p.points = 0
-      p.prompt = undefined
       p.hand = []
       p.answer = []
       p.vote = undefined
@@ -114,14 +114,12 @@ export class Room {
     if (this.mode === "judge") {
       this.judge = this.players[(this.round - 1) % this.players.length]
     }
-    const needed = this.judge ? 1 : this.players.length
-    if (this.prompts.length < needed) this.prompts = shuffle([...black])
-    const common = this.judge && this.prompts.pop()
+    if (!this.prompts.length) this.prompts = shuffle([...black])
+    this.prompt = this.prompts.pop()!
     for (const p of this.players) {
       p.vote = undefined
       p.hand = p.hand.filter(c => !p.answer.includes(c))
       p.answer = []
-      p.prompt = common ?? this.prompts.pop()!
     }
     for (const p of this.players) {
       while (p.hand.length < 10) {
@@ -134,7 +132,7 @@ export class Room {
     }
     for (const p of this.players) {
       if (!p.bot || p === this.judge) continue
-      const cards = shuffle([...p.hand]).slice(0, count(p.prompt!)).map(c => c.id)
+      const cards = shuffle([...p.hand]).slice(0, count(this.prompt)).map(c => c.id)
       this.act(p, { type: "play", cards })
     }
   }
@@ -187,7 +185,7 @@ export class Room {
       return
     }
     if (type === "play" && this.phase === "play" && p !== this.judge && !p.answer.length) {
-      if (!Array.isArray(cards) || cards.length !== count(p.prompt!) || new Set(cards).size !== cards.length)
+      if (!Array.isArray(cards) || cards.length !== count(this.prompt!) || new Set(cards).size !== cards.length)
         throw Error("Confira a quantidade de cartas.")
       p.answer = cards.map(id => {
         const card = p.hand.find(c => c.id === id)
@@ -201,7 +199,7 @@ export class Room {
           round: this.round,
           judge: this.judge?.name,
           entries: this.entries.map(player => ({
-            name: player.name, prompt: player.prompt!.text,
+            name: player.name, prompt: this.prompt!.text,
             answers: player.answer.map(card => card.text), winner: false,
           })),
         })
@@ -248,14 +246,14 @@ export class Room {
         name: p.name, points: p.points, online: p.online, bot: p.bot || undefined,
         ready: this.phase === "play" ? !!p.answer.length : this.phase === "vote" && p.vote !== undefined,
       })),
-      prompt: (me ?? this.judge)?.prompt?.text,
+      prompt: this.prompt?.text,
       ...(me && {
-        count: me.prompt && count(me.prompt),
+        count: this.prompt && count(this.prompt),
         hand: this.phase === "play" && me !== this.judge ? me.hand : [],
         played: me.answer.map(c => c.id), voted: me.vote,
       }),
       entries: this.entries.map((p, i) => ({
-        prompt: p.prompt!.text, answers: p.answer.map(c => c.text), mine: p === me,
+        prompt: this.prompt!.text, answers: p.answer.map(c => c.text), mine: p === me,
         name: reveal ? p.name : undefined,
         votes: reveal ? this.history.at(-1)!.entries[i].votes : undefined,
         champion: this.phase === "end" && this.standings.some(s => s.name === p.name && s.points === this.standings[0].points),
