@@ -23,6 +23,9 @@ h1,h2 { font-weight:1000; letter-spacing:-.068em; line-height:.99 }
 h1 { font-size:clamp(44px,5.7vw,73px) }
 em { color:var(--purple) }
 .hero p { font-size:clamp(18px,1.8vw,24px); font-weight:600; letter-spacing:-.045em; margin-top:24px }
+.expansion { display:inline-flex; align-items:center; gap:12px; margin-top:20px; padding:9px 16px; border:2px solid; border-radius:12px; background:var(--yellow); box-shadow:3px 3px var(--ink); transform:rotate(-2deg); text-align:left; font-size:15px; font-weight:700; letter-spacing:-.035em; line-height:1.15 }
+.expansion strong { display:block; font-size:20px; font-weight:1000; letter-spacing:-.05em }
+.expansion svg { flex:none }
 .panel,dialog { background:#fffefa; border:3px solid; border-radius:24px; padding:clamp(23px,3vw,38px); box-shadow:7px 7px var(--ink); min-width:0 }
 button,input { font:inherit; color:inherit }
 button,label,legend { font-weight:700; letter-spacing:-.025em }

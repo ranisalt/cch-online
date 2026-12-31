@@ -5,7 +5,7 @@
 <h3 align="center">Complete a frase. Perca os amigos.</h3>
 
 <p align="center">
-  <strong>3 a 12 pessoas</strong> · 550 cartas em português · 18+ · Sem cadastro
+  <strong>3 a 12 pessoas</strong> · 600 cartas em português · 18+ · Sem cadastro
 </p>
 
 <p align="center">
@@ -97,4 +97,4 @@ PUBLIC_URL=https://jogo.example.com docker compose up -d --build
 
 Adaptação não oficial de [Cards Against Humanity](https://www.cardsagainsthumanity.com/), baseada no [PDF em português disponível no Scribd](https://www.scribd.com/doc/312132566/Cards-Against-Humanity-Portugues).
 
-O baralho contém [90 cartas pretas](black.json) e [460 cartas brancas](white.json). O material original e a adaptação do baralho seguem a licença [Creative Commons Atribuição – Não Comercial – Compartilha Igual 2.0](https://creativecommons.org/licenses/by-nc-sa/2.0/deed.pt-br).
+O baralho contém [120 cartas pretas](black.json) e [480 cartas brancas](white.json). As 30 cartas pretas e 20 brancas da expansão estão marcadas com `"expansion": true`. O material original e a adaptação do baralho seguem a licença [Creative Commons Atribuição – Não Comercial – Compartilha Igual 2.0](https://creativecommons.org/licenses/by-nc-sa/2.0/deed.pt-br).

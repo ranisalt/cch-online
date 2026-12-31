@@ -450,5 +450,185 @@
     "text": "Faça um haiku.",
     "blanks": 0,
     "pick": 3
+  },
+  {
+    "id": "black-091",
+    "text": "O que eu estou tentando esconder da polícia?",
+    "blanks": 0,
+    "expansion": true
+  },
+  {
+    "id": "black-092",
+    "text": "O brasileiro só precisa de três coisas para ser feliz: cerveja, churrasco e ___.",
+    "blanks": 1,
+    "expansion": true
+  },
+  {
+    "id": "black-093",
+    "text": "O que causou a extinção dos dinossauros?",
+    "blanks": 0,
+    "expansion": true
+  },
+  {
+    "id": "black-094",
+    "text": "A Receita Federal quer saber a origem de ___.",
+    "blanks": 1,
+    "expansion": true
+  },
+  {
+    "id": "black-095",
+    "text": "O que eu comprei na Shopee às três da manhã?",
+    "blanks": 0,
+    "expansion": true
+  },
+  {
+    "id": "black-096",
+    "text": "Minha psicóloga disse que eu preciso superar ___.",
+    "blanks": 1,
+    "expansion": true
+  },
+  {
+    "id": "black-097",
+    "text": "O que acabou com o clima no churrasco de domingo?",
+    "blanks": 0,
+    "expansion": true
+  },
+  {
+    "id": "black-098",
+    "text": "O que fez o Uber cancelar a corrida?",
+    "blanks": 0,
+    "expansion": true
+  },
+  {
+    "id": "black-099",
+    "text": "Qual é o ingrediente secreto da receita da vovó?",
+    "blanks": 0,
+    "expansion": true
+  },
+  {
+    "id": "black-100",
+    "text": "O brasileiro ainda não está preparado para ___.",
+    "blanks": 1,
+    "expansion": true
+  },
+  {
+    "id": "black-101",
+    "text": "O que eu encontrei no histórico de pesquisa do meu pai?",
+    "blanks": 0,
+    "expansion": true
+  },
+  {
+    "id": "black-102",
+    "text": "A nova prova do líder vai envolver ___.",
+    "blanks": 1,
+    "expansion": true
+  },
+  {
+    "id": "black-103",
+    "text": "O que está impedindo o Brasil de ganhar o hexa?",
+    "blanks": 0,
+    "expansion": true
+  },
+  {
+    "id": "black-104",
+    "text": "Fui demitido por justa causa por causa de ___.",
+    "blanks": 1,
+    "expansion": true
+  },
+  {
+    "id": "black-105",
+    "text": "Nada diz “eu te amo” como ___.",
+    "blanks": 1,
+    "expansion": true
+  },
+  {
+    "id": "black-106",
+    "text": "Depois de seis meses de academia, finalmente consegui ___.",
+    "blanks": 1,
+    "expansion": true
+  },
+  {
+    "id": "black-107",
+    "text": "O que fez o padre interromper a missa?",
+    "blanks": 0,
+    "expansion": true
+  },
+  {
+    "id": "black-108",
+    "text": "O SUS agora oferece gratuitamente ___.",
+    "blanks": 1,
+    "expansion": true
+  },
+  {
+    "id": "black-109",
+    "text": "O que me fez ser expulso do grupo da família?",
+    "blanks": 0,
+    "expansion": true
+  },
+  {
+    "id": "black-110",
+    "text": "Minha família ainda não sabe sobre ___.",
+    "blanks": 1,
+    "expansion": true
+  },
+  {
+    "id": "black-111",
+    "text": "Comprei ___ na internet e recebi ___.",
+    "blanks": 2,
+    "expansion": true
+  },
+  {
+    "id": "black-112",
+    "text": "Troco ___ por ___. Aceito propostas.",
+    "blanks": 2,
+    "expansion": true
+  },
+  {
+    "id": "black-113",
+    "text": "O casamento estava indo muito bem até alguém confundir ___ com ___.",
+    "blanks": 2,
+    "expansion": true
+  },
+  {
+    "id": "black-114",
+    "text": "A única coisa pior que ___ é ___ em público.",
+    "blanks": 2,
+    "expansion": true
+  },
+  {
+    "id": "black-115",
+    "text": "Meu advogado disse para eu negar ___ e assumir ___.",
+    "blanks": 2,
+    "expansion": true
+  },
+  {
+    "id": "black-116",
+    "text": "Eu vim pelo(a) ___ e fiquei pelo(a) ___.",
+    "blanks": 2,
+    "expansion": true
+  },
+  {
+    "id": "black-117",
+    "text": "Na minha época não tinha ___. A gente se divertia com ___.",
+    "blanks": 2,
+    "expansion": true
+  },
+  {
+    "id": "black-118",
+    "text": "A ciência finalmente comprovou a relação entre ___ e ___.",
+    "blanks": 2,
+    "expansion": true
+  },
+  {
+    "id": "black-119",
+    "text": "Minha infância se resume a ___, ___ e ___.",
+    "blanks": 3,
+    "expansion": true
+  },
+  {
+    "id": "black-120",
+    "text": "Prometi acabar com ___, investir em ___ e legalizar ___.",
+    "blanks": 3,
+    "expansion": true
   }
 ]

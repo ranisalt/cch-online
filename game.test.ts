@@ -5,13 +5,15 @@ import { Room, count } from "./game"
 import { serve } from "./server"
 
 test("baralho completo, IDs únicos e lacunas correspondentes ao texto", () => {
-  expect(black).toHaveLength(90)
-  expect(white).toHaveLength(460)
+  expect(black).toHaveLength(120)
+  expect(black.filter(c => c.expansion)).toHaveLength(30)
+  expect(white).toHaveLength(480)
+  expect(white.filter(c => c.expansion)).toHaveLength(20)
   const cards = [...black, ...white]
   expect(new Set(cards.map(c => c.id)).size).toBe(cards.length)
   for (const c of cards) expect(c.blanks).toBe(c.text.match(/___/g)?.length ?? 0)
-  expect(black.filter(c => count(c) === 3)).toHaveLength(2)
-  expect(black.filter(c => count(c) === 2)).toHaveLength(12)
+  expect(black.filter(c => count(c) === 3)).toHaveLength(4)
+  expect(black.filter(c => count(c) === 2)).toHaveLength(20)
 })
 
 test("no Party, dois bots completam o mínimo de três e o anfitrião escolhe o modo", () => {

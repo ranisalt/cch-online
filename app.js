@@ -103,6 +103,15 @@ function home(name = "") {
       ${art}
       <h1>Cartas Contra<br>a <em>Humanidade</em></h1>
       <p>Complete a frase. Perca os amigos.</p>
+      <div class="expansion">
+        <svg width="42" height="30" viewBox="0 0 42 30" aria-hidden="true">
+          <rect x="1" y="1" width="40" height="28" rx="4" fill="#20b866" stroke="currentColor" stroke-width="2"/>
+          <path d="M5 15 21 4 37 15 21 26Z" fill="#ffdc55"/>
+          <circle cx="21" cy="15" r="7" fill="#31269b"/>
+          <path d="M14.4 13q7 0 13 5" stroke="white" stroke-width="1.6" fill="none"/>
+        </svg>
+        <span><strong>50 cartas exclusivas</strong> e extremamente brasileiras.</span>
+      </div>
     </div>
     <form class="panel" id="entry">
       <div class="tabs">
