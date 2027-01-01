@@ -182,7 +182,7 @@ function table() {
   const { phase, host, players, judge, name, prompt, hand, count, played, entries, voted } = state
   const missing = 3 - players.filter(p => !p.away).length
   const shortage = missing > 0 && phase !== "lobby" ?
-    `<p role="status"><b>${missing === 1 ? "Falta 1 pessoa" : `Faltam ${missing} pessoas`} para continuar.</b> Quem caiu pode voltar com o mesmo apelido pelo código ${state.code}.</p>` : ""
+    `<p role="status"><b>${missing === 1 ? "Falta 1 pessoa" : `Faltam ${missing} pessoas`} para continuar.</b> Quem caiu pode voltar com o mesmo apelido, e novas pessoas podem entrar pelo código ${state.code}.</p>` : ""
   const pending = []
   if (!state.mode) pending.push("Escolha o modo de jogo acima.")
   if (missing > 0) pending.push(missing === 1 ? "Falta 1 jogador." : `Faltam ${missing} jogadores.`)

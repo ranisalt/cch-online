@@ -56,6 +56,8 @@ export class Room {
   private deck: Card[] = []
   private favorHost = false
   private lastJudge?: Player
+  /** Quem saiu por vontade própria e ainda pode voltar com os pontos. */
+  private departed: Player[] = []
 
   readonly party: boolean
 
@@ -80,10 +82,12 @@ export class Room {
       this.reconnect(existing)
       return existing
     }
-    if (this.phase !== "lobby") throw Error("A partida já começou.")
     if (this.players.length >= 12) throw Error("A sala está cheia.")
-    const player = new Player(name, bot)
+    const player = this.departed.find(sameName) ?? new Player(name, bot)
+    this.departed = this.departed.filter(p => p !== player)
     this.players.push(player)
+    if (this.phase === "play") this.deal(player)
+    this.reconnect(player)
     return player
   }
 
@@ -101,6 +105,11 @@ export class Room {
 
   leave(player: Player) {
     if (player === this.lastJudge) this.lastJudge = this.players[this.players.indexOf(player) - 1]
+    if (this.phase !== "lobby" && !player.bot) {
+      this.departed.push(player)
+      player.hand = []
+      if (!this.entries.includes(player)) player.answer = []
+    }
     this.players = this.players.filter(p => p !== player)
     if (this.players[0]?.bot) {
       const next = this.players.findIndex(p => !p.bot)
@@ -127,6 +136,7 @@ export class Room {
     this.winners = []
     this.judge = undefined
     this.lastJudge = undefined
+    this.departed = []
     this.prompt = undefined
     for (const p of this.players) {
       p.points = 0
@@ -148,24 +158,26 @@ export class Room {
     }
     if (!this.prompts.length) this.prompts = shuffle([...black])
     this.prompt = this.prompts.pop()!
-    for (const p of this.players) {
+    for (const p of [...this.players, ...this.departed]) {
       p.vote = undefined
       p.hand = p.hand.filter(c => !p.answer.includes(c))
       p.answer = []
     }
-    for (const p of this.players) {
-      while (p.hand.length < 10) {
-        if (!this.deck.length) {
-          const held = new Set(this.players.flatMap(p => p.hand))
-          this.deck = shuffle(white.filter(c => !held.has(c)))
-        }
-        p.hand.push(this.deck.pop()!)
-      }
-    }
+    for (const p of this.players) this.deal(p)
     for (const p of this.players) {
       if (!p.bot || p === this.judge) continue
       const cards = shuffle([...p.hand]).slice(0, count(this.prompt)).map(c => c.id)
       this.act(p, { type: "play", cards })
+    }
+  }
+
+  private deal(p: Player) {
+    while (p.hand.length < 10) {
+      if (!this.deck.length) {
+        const held = new Set(this.players.flatMap(p => p.hand))
+        this.deck = shuffle(white.filter(c => !held.has(c)))
+      }
+      p.hand.push(this.deck.pop()!)
     }
   }
 
