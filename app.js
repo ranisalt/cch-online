@@ -48,9 +48,10 @@ function connect() {
     }
     if (data.token || data.screen) {
       if (data.token) sessionStorage.setItem("room", JSON.stringify({ token: data.token, code: data.code }))
-      inviteUrl = new URL(data.publicUrl || window.location.origin)
-      inviteUrl.searchParams.set("sala", data.code)
-      qr = undefined
+      const url = new URL(data.publicUrl || window.location.origin)
+      url.searchParams.set("sala", data.code)
+      if (url.href !== inviteUrl?.href) qr = undefined
+      inviteUrl = url
       if (data.screen) {
         history.replaceState(null, "", "/party?sala=" + data.code)
       } else if (invitedCode) {
@@ -402,11 +403,15 @@ function render() {
       </fieldset>` : ""}
       ${state.players.map(p => `<div class="row person"><span>${escape(p.name)}${p.bot ? " (bot)" : p.name === state.name ? " (você)" : ""}
         <small>${!p.online ? p.away ? "Ausente" : "Reconectando…" : p.name === state.judge ? "Juiz" : p.ready ? "✓ Pronto" : p.host ? "Anfitrião" : ""}</small></span><b>${p.points}</b></div>`).join("")}
+      ${state.phase === "lobby" ? "" : `<div class="corner">
+        <div id="qr" role="img" aria-label="QR Code para entrar na sala ${state.code}">${qr || ""}</div>
+        <div><strong>${state.code}</strong><small>Entre ou volte à partida</small></div>
+      </div>`}
     </aside>
     <article class="panel ${state.phase}">${table()}</article>
   </section>`
   if (screenMode) paginateTV()
-  if (state.phase === "lobby" && !qr) showInvite(app.querySelector("#qr"))
+  if (!qr) showInvite(app.querySelector("#qr"))
 }
 
 app.onchange = event => {
