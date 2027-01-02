@@ -99,10 +99,15 @@ export function serve(port: number, grace = 45_000) {
     websocket: {
       data: {} as { session?: Session },
       maxPayloadLength: 2048,
+      // O navegador responde aos pings do protocolo; sem resposta, a conexão morreu.
+      idleTimeout: 30,
       message(ws, raw) {
         try {
           const msg = JSON.parse(String(raw))
-          if (msg.type === "ping") return
+          if (msg.type === "ping") {
+            ws.send(JSON.stringify({ pong: true }))
+            return
+          }
           const current = ws.data.session
           if (current) {
             if (msg.type === "leave") {

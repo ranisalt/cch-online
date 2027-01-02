@@ -8,6 +8,7 @@ const invite = new URL(window.location.href).searchParams.get("sala")?.toUpperCa
 let invitedCode = /^[A-HJ-NP-Z2-9]{5}$/.test(invite ?? "") ? invite : ""
 let socket, state, selected = [], joining = !!invitedCode
 let inviteUrl, qr
+let retryTimer, watchdog, replaced = false
 const escape = text => String(text).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
 const send = message => {
   if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message))
@@ -15,8 +16,15 @@ const send = message => {
 }
 
 function connect() {
-  socket = new WebSocket(location.origin.replace(/^http/, "ws") + "/ws")
-  socket.onopen = () => {
+  clearTimeout(retryTimer)
+  clearTimeout(watchdog)
+  const previous = socket
+  const ws = socket = new WebSocket(location.origin.replace(/^http/, "ws") + "/ws")
+  previous?.close()
+  watchdog = setTimeout(connect, 8000)
+  ws.onopen = () => {
+    if (ws !== socket) return
+    clearTimeout(watchdog)
     status.textContent = ""
     if (screenMode) {
       send({ type: "screen", code: state?.code ?? invite })
@@ -25,8 +33,11 @@ function connect() {
     const saved = JSON.parse(sessionStorage.getItem("room") || "null")
     if (saved && (!invitedCode || saved.code === invitedCode)) send({ type: "resume", ...saved })
   }
-  socket.onmessage = event => {
+  ws.onmessage = event => {
+    if (ws !== socket) return
+    clearTimeout(watchdog)
     const data = JSON.parse(event.data)
+    if (data.pong) return
     status.textContent = data.error || ""
     if (screenMode && (data.expired || data.left)) {
       clearTimeout(tvTimer)
@@ -68,15 +79,28 @@ function connect() {
       if (changed) window.scrollTo(0, 0)
     }
   }
-  socket.onclose = event => {
+  ws.onclose = event => {
+    if (ws !== socket) return
+    clearTimeout(watchdog)
     if (event.code === 4001) {
+      replaced = true
       sessionStorage.removeItem("room")
       status.textContent = "Sala aberta em outra aba. Recarregue para voltar ao início."
       return
     }
     status.textContent = state && !screenMode ? "Reconectando… Sua vaga e seus pontos estão guardados." : "Reconectando…"
-    setTimeout(connect, 1200)
+    retryTimer = setTimeout(connect, 1200)
   }
+}
+
+// O navegador suspende a página em segundo plano, e a conexão pode morrer sem aviso.
+// Ao voltar, reconecta na hora ou confirma que o servidor ainda responde.
+function checkConnection() {
+  if (replaced || document.hidden || socket.readyState === WebSocket.CONNECTING) return
+  if (socket.readyState !== WebSocket.OPEN) return connect()
+  send({ type: "ping" })
+  clearTimeout(watchdog)
+  watchdog = setTimeout(connect, 4000)
 }
 
 const art = `<svg class="art" viewBox="0 0 470 205" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -132,7 +156,7 @@ function home(name = "") {
     </form>
   </section>`
   const form = app.querySelector("form")
-  form.elements.name.value = name
+  form.elements.name.value = name || localStorage.getItem("name") || ""
   if (joining && invitedCode) form.elements.name.focus()
   form.onsubmit = event => {
     event.preventDefault()
@@ -142,6 +166,7 @@ function home(name = "") {
       return
     }
     const values = Object.fromEntries(new FormData(form))
+    localStorage.setItem("name", values.name.trim())
     send({ type: joining ? "join" : "create", ...values, unlimited: values.unlimited === "on", code: values.code?.trim().toUpperCase() })
   }
 }
@@ -446,6 +471,11 @@ if (screenMode) {
   app.textContent = "Conectando a TV…"
 } else home()
 connect()
+document.addEventListener("visibilitychange", checkConnection)
+window.addEventListener("pageshow", event => {
+  if (event.persisted) checkConnection()
+})
+window.addEventListener("online", checkConnection)
 setInterval(() => {
-  if (socket.readyState === WebSocket.OPEN) send({ type: "ping" })
+  if (socket.readyState === WebSocket.OPEN) checkConnection()
 }, 20000)

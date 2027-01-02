@@ -450,7 +450,7 @@ test("Party mostra a carta comum na TV e nos celulares durante a escolha e a vot
   }
 })
 
-test("queda longa mantém a vaga, pontos e mão", async () => {
+test("queda longa mantém a vaga, pontos e mão, e o servidor responde ao ping", async () => {
   const { client, close } = setup(50)
   try {
     const a = client({ type: "create", name: "A", mode: "vote" })
@@ -473,6 +473,9 @@ test("queda longa mantém a vaga, pontos e mão", async () => {
     await awayAgain
     const resumed = client({ type: "resume", code, token })
     expect((await resumed.waitFor("play")).hand).toEqual(hand)
+    const pong = new Promise(resolve => { resumed.ws.onmessage = e => resolve(JSON.parse(e.data)) })
+    resumed.ws.send(JSON.stringify({ type: "ping" }))
+    expect(await pong).toEqual({ pong: true })
   } finally {
     await close()
   }
